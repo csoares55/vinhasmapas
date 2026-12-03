@@ -156,16 +156,29 @@ async function setCell(t,s,v){
     if(v=="f"||old=="f"){const r2=await sb.from("historico").insert({tarefa_id:t.id,tarefa_nome:t.name,sector:s.id,utilizador:nome()||"Sem nome",acao:v=="f"?"f":"x"});if(r2.error)throw r2.error}
   }catch(e){err(e);load()}finally{pend--}
 }
-async function loadHist(){const{data,error}=await sb.from("historico").select("*").order("id",{ascending:false}).limit(50);if(error)return err(error);hist=data;renderHist()}
+let ht;
+function cleanHist(rows){
+  const by={};rows.slice().sort((a,b)=>a.id-b.id).forEach(x=>{const k=x.tarefa_id+"|"+x.sector;(by[k]=by[k]||[]).push(x)});
+  const now=Date.now(),out=[];
+  for(const k in by){const a=by[k];a.forEach((x,i)=>{
+    const tm=new Date(x.em).getTime(),nx=a[i+1],pv=a[i-1];
+    if(now-tm<30000)return;
+    if(nx&&new Date(nx.em).getTime()-tm<=30000)return;
+    if(x.acao=="x"&&pv&&tm-new Date(pv.em).getTime()<=30000)return;
+    out.push(x)})}
+  return out.sort((a,b)=>b.id-a.id)}
+async function loadHist(){const{data,error}=await sb.from("historico").select("*").order("id",{ascending:false}).limit(300);if(error)return err(error);hist=data;renderHist()}
 function renderHist(){
   const hl=$("#hl");hl.textContent="";
-  if(!hist.length){hl.append(h("div",null,"Ainda sem conclusões registadas."));return}
-  hist.forEach(x=>{const d=h("div"),f=x.acao=="f";
+  clearTimeout(ht);if(hist.some(x=>Date.now()-new Date(x.em).getTime()<30000))ht=setTimeout(renderHist,31000);
+  const shown=cleanHist(hist).slice(0,50);
+  if(!shown.length){hl.append(h("div",null,"Ainda sem conclusões registadas."));return}
+  shown.forEach(x=>{const d=h("div"),f=x.acao=="f";
     d.append(h("b",null,(f?"✓ ":"↩ ")+x.tarefa_nome+" · "+x.sector.replace(/ (\d+)$/," Sector $1")),h("span",null," — "+(f?"":"anulado por ")+x.utilizador+" · "+new Date(x.em).toLocaleString("pt-PT",{dateStyle:"short",timeStyle:"short"})));hl.append(d)})
 }
 $("#ex").onclick=async()=>{
   try{
-    const rows=await all(()=>sb.from("historico").select("*").order("id",{ascending:false}));
+    const rows=cleanHist(await all(()=>sb.from("historico").select("*").order("id",{ascending:false})));
     const q=x=>'"'+String(x).replace(/"/g,'""')+'"';
     const out=[["Data","Hora","Utilizador","Tarefa","Vinha/Sector","Acao"]];
     rows.forEach(x=>{const d=new Date(x.em);out.push([d.toLocaleDateString("pt-PT"),d.toLocaleTimeString("pt-PT"),x.utilizador,x.tarefa_nome,x.sector,x.acao=="f"?"Feito":"Anulado"])});
@@ -175,13 +188,13 @@ $("#ex").onclick=async()=>{
 };
 function renderMap(){
   const m=$("#mp");m.textContent="";
-  const list=W?tasks.filter(t=>SEC.some(s=>val(t,s)=="p")):tasks;
-  if(!list.length){m.append(h("div","empty",W?"Nada por fazer neste momento 🎉":"Ainda sem tarefas."));return}
+  const list=W?tasks.filter(t=>SEC.some(s=>val(t,s))):tasks;
+  if(!list.length){m.append(h("div","empty",W?"Sem tarefas atribuídas neste momento.":"Ainda sem tarefas."));return}
   if(!MT||!list.some(t=>t.id==MT))MT=list[0].id;
   const t=list.find(x=>x.id==MT),bar=h("div","mbar"),sel=h("select");
   list.forEach(x=>{const o=h("option",null,x.name);o.value=x.id;if(x.id==MT)o.selected=true;sel.append(o)});
   sel.onchange=()=>{MT=sel.value;renderMap()};bar.append(sel);
-  const vs=Object.keys(G).filter(v=>!W||SEC.some(s=>s.v==v&&val(t,s)=="p"));
+  const vs=Object.keys(G).filter(v=>!W||SEC.some(s=>s.v==v&&val(t,s)));
   if(!vs.includes(MV))MV=vs[0]||Object.keys(G)[0];
   vs.forEach(v=>{const b=h("button","ghost"+(v==MV?" on":""),v);b.onclick=()=>{MV=v;renderMap()};bar.append(b)});
   m.append(bar);
@@ -190,14 +203,14 @@ function renderMap(){
   for(const n in g.s){
     const sec=SEC.find(s=>s.id==MV+" "+n);if(!sec)continue;const v=val(t,sec);
     const p=document.createElementNS(ns,"path");p.setAttribute("d",g.s[n].d);
-    p.setAttribute("class","pg "+(v||"n")+(W&&v!="p"?" dim":""));
+    p.setAttribute("class","pg "+(v||"n")+(W&&!v?" dim":""));
     const ti=document.createElementNS(ns,"title");ti.textContent=MV+" Sector "+n+" · "+ha(sec.a)+" ha · "+(LB[v]||"Não se aplica");p.append(ti);
     p.onclick=()=>{
-      if(W){if(v=="p"&&confirm("Marcar "+MV+" Sector "+n+" como feito?")){setCell(t,sec,"f");render()}}
+      if(W){if(v){setCell(t,sec,v=="p"?"f":"p");render()}}
       else{setCell(t,sec,NEXT[v]);render()}};
     svg.append(p)}
   for(const n in g.s){
-    const sec=SEC.find(s=>s.id==MV+" "+n);if(!sec)continue;const v=val(t,sec);if(W&&v!="p")continue;
+    const sec=SEC.find(s=>s.id==MV+" "+n);if(!sec)continue;const v=val(t,sec);if(W&&!v)continue;
     const x=document.createElementNS(ns,"text");x.setAttribute("x",g.s[n].cx);x.setAttribute("y",g.s[n].cy);
     x.setAttribute("class","mt");x.setAttribute("font-size",g.fs);x.setAttribute("stroke-width",(g.fs*.28).toFixed(2));x.textContent=n;svg.append(x)}
   m.append(svg);
@@ -211,7 +224,7 @@ function render(){
   let F=0,N=0;const g=$("#g");g.textContent="";
   for(const t of tasks){
     const st=stats(t);F+=st.f;N+=st.n;const pc=Math.round(st.pct*100);
-    if(W&&!SEC.some(s=>val(t,s)=="p"))continue;
+    if(W&&!SEC.some(s=>val(t,s)))continue;
     const c=h("div","card"),top=h("div","top");
     top.append(h("b",null,t.name),h("span","pc",pc+"%"));
     const tr=h("div","track"),fl=h("div","fill");fl.style.width=pc+"%";tr.append(fl);
@@ -219,7 +232,7 @@ function render(){
     [["f",st.f,"feito"],["p",st.p,"pendente"]].forEach(([k,n,l])=>{const s=h("span",null,ha(n)+" ha "+l);s.style.color="var(--"+k+")";cn.append(s)});
     c.append(top,tr,cn);
     for(const vn in V){
-      const every=SEC.filter(s=>s.v==vn),list=W?every.filter(s=>val(t,s)=="p"):every;
+      const every=SEC.filter(s=>s.v==vn),list=W?every.filter(s=>val(t,s)):every;
       if(!list.length)continue;
       const row=h("div","vr"),hd=h("div","vh"),ch=h("div","chips");
       hd.append(h("div","vl",vn));
@@ -231,7 +244,7 @@ function render(){
       list.forEach(s=>{
         const v=val(t,s),b=h("button","chip "+v,W?"Sector "+s.n:s.n);
         b.title=vn+" Sector "+s.n+" · "+ha(s.a)+" ha · "+(LB[v]||"Não se aplica");
-        b.onclick=()=>{setCell(t,s,(W?{p:"f"}:NEXT)[val(t,s)]);render()};
+        b.onclick=()=>{setCell(t,s,(W?{p:"f",f:"p"}:NEXT)[val(t,s)]);render()};
         ch.append(b)});
       row.append(hd,ch);c.append(row)}
     if(!W){
@@ -241,7 +254,7 @@ function render(){
         const r=await sb.from("tarefas").delete().eq("id",t.id);if(r.error){err(r.error);load()}};
       act.append(del);c.append(act)}
     g.append(c)}
-  if(W&&!g.children.length)g.append(h("div","empty",sb?"Nada por fazer neste momento 🎉":"Falta configurar o Supabase (veja as instruções)."));
+  if(W&&!g.children.length)g.append(h("div","empty",sb?"Sem tarefas atribuídas neste momento.":"Falta configurar o Supabase (veja as instruções)."));
   else if(!tasks.length)g.append(h("div","empty","Ainda sem tarefas. Adicione a primeira acima."));
   const pc=N?Math.round(F/N*100):0;$("#gp").textContent=pc+"%";$("#ring").style.setProperty("--p",pc+"%");
   $("#g").style.display=VW=="m"?"none":"";$("#mp").style.display=VW=="m"?"":"none";if(VW=="m")renderMap();
@@ -250,7 +263,7 @@ async function addTask(){const n=$("#nt").value.trim();if(!n||!sb)return;
   const t={id:"t"+Date.now().toString(36),name:n,order:Date.now()};tasks.push(t);$("#nt").value="";render();
   const r=await sb.from("tarefas").insert({id:t.id,nome:t.name,ordem:t.order});if(r.error){err(r.error);load()}}
 bindForm("ft",addTask);
-function applyMode(){document.body.classList.toggle("w2",W);$("h1").textContent=W?"Tarefas por fazer":"Progresso das vinhas";$(".sub").textContent=W?"Toque num sector quando a tarefa estiver feita.":"Toque num sector para mudar o estado: vazio → pendente → feito";render();if(!W&&sb)loadHist()}
+function applyMode(){document.body.classList.toggle("w2",W);$("h1").textContent=W?"Tarefas":"Progresso das vinhas";$(".sub").textContent=W?"Toque num sector quando estiver feito. Toque outra vez para desfazer.":"Toque num sector para mudar o estado: vazio → pendente → feito";render();if(!W&&sb)loadHist()}
 $("#vwl").onclick=()=>setView("l");$("#vwm").onclick=()=>setView("m");
 $("#ring").onclick=()=>{tp++;clearTimeout(tt);tt=setTimeout(()=>tp=0,2500);if(tp<5)return;tp=0;if(!W){W=true;applyMode();return}$("#pin").hidden=false;$("#pi").value="";$("#pi").focus()};
 $("#pin").onclick=e=>{if(e.target.id=="pin")e.target.hidden=true};
