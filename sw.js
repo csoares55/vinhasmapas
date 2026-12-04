@@ -1,5 +1,5 @@
 // Service worker das Vinhas. Para publicar uma versão nova da app, mude o número em CACHE.
-const CACHE = "vinhas-v1";
+const CACHE = "vinhas-v2";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "favicon-48.png"];
 
 self.addEventListener("install", e => {
