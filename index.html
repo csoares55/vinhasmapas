@@ -104,7 +104,11 @@ h2{font-size:14px;color:var(--muted);font-weight:600;margin:34px 0 10px}
 #rpc tr.r-t td{font-weight:700;background:#f7f6ff}
 .r-card{border:1px solid #e3e0f5;border-radius:10px;padding:11px 13px;margin-bottom:9px;break-inside:avoid}
 .r-ch{display:flex;justify-content:space-between;align-items:baseline}.r-ch b{font-size:11pt}.r-ch span{font-weight:700;color:#4a2fd0;font-size:13pt}
-.r-bar{height:7px;border-radius:5px;background:#e9e6fa;margin:6px 0 8px;overflow:hidden}
+.r-bar{display:flex;height:7px;border-radius:5px;background:#e9e6fa;margin:6px 0 8px;overflow:hidden}
+.r-bar i.r-pj{background:#cfc6ff}
+.r-pl{margin-top:8px}.r-ph{font-size:8.5pt;text-transform:uppercase;letter-spacing:.04em;color:#5b5880;margin-bottom:2px}
+.r-p{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px solid #f0edfa;font-size:9.8pt}.r-pt{font-weight:700;border-bottom:0}
+#rpc,#rpc *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .r-bar i{display:block;height:100%;background:linear-gradient(90deg,#6d4aff,#19b6d6)}
 .r-f{font-size:9.5pt;color:#44415f;margin-top:3px}.r-f b{color:#1c1a33}.r-m{color:#8a87a8}
 .r-foot{margin-top:18px;font-size:8.5pt;color:#8a87a8;border-top:1px solid #e3e0f5;padding-top:6px}
@@ -315,36 +319,46 @@ const dm=(d,y)=>d.getDate()+" "+MS[d.getMonth()]+(y?" "+d.getFullYear():"");
 const f2=x=>x.toLocaleString("pt-PT",{minimumFractionDigits:1,maximumFractionDigits:1});
 const esc=x=>String(x).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function rng(ns){ns=ns.map(Number).sort((a,b)=>a-b);const o=[];for(let i=0;i<ns.length;){let j=i;while(j+1<ns.length&&ns[j+1]==ns[j]+1)j++;o.push(i==j?""+ns[i]:ns[i]+"–"+ns[j]);i=j+1}return o.join(", ")}
+const WDN=["domingo","segunda","terça","quarta","quinta","sexta","sábado"];
+function addBiz(m,n){const d=new Date(m);d.setDate(d.getDate()+Math.floor((n-1)/5)*7+((n-1)%5));return d}
+function stT(t){let tot=0,fin=0;for(const q of SEC){const v=val(t,q);if(!v)continue;tot+=q.a;if(v=="f")fin+=q.a}return{tot,fin,left:tot-fin,pc:tot?fin/tot:0}}
 async function buildReport(){
-  const c=$("#rpc"),[s,e]=wk(RW),last=new Date(e-1);
+  const c=$("#rpc"),[s,e]=wk(RW),last=new Date(e-1),cur=RW==0;
   $("#rnext").disabled=RW>=0;c.textContent="A carregar…";
   let rows;
   try{rows=await all(()=>sb.from("historico").select("*").gte("em",s.toISOString()).lt("em",e.toISOString()).order("id"))}catch(x){c.textContent="Erro: "+((x&&x.message)||x);return}
   const by={};cleanHist(rows).sort((a,b)=>a.id-b.id).forEach(x=>{by[x.tarefa_id+"|"+x.sector]=x});
-  const T={};let tha=0,tsec=0;
+  const T={};let tsec=0;
   for(const k in by){const x=by[k];if(x.acao!="f")continue;const q=SEC.find(z=>z.id==x.sector);if(!q)continue;
-    const t=T[x.tarefa_id]=T[x.tarefa_id]||{n:x.tarefa_nome,v:{}};t.n=x.tarefa_nome;(t.v[q.v]=t.v[q.v]||[]).push(q);tsec++}
+    const t=T[x.tarefa_id]=T[x.tarefa_id]||{n:x.tarefa_nome,p:{}};t.n=x.tarefa_nome;
+    const nm=(x.utilizador||"Sem nome").trim()||"Sem nome",pk=nm.toLowerCase(),pp=t.p[pk]=t.p[pk]||{n:nm,a:0};pp.a+=q.a;tsec++}
+  const wkT=id=>{const t=T[id];if(!t)return{ps:[],W:0};const ps=Object.values(t.p).map(p=>({n:p.n,t:Math.round(p.a*10)})).sort((a,b)=>b.t-a.t);return{ps,W:ps.reduce((a,p)=>a+p.t,0)}};
   const ids=Object.keys(T).sort((a,b)=>{const ia=tasks.findIndex(t=>t.id==a),ib=tasks.findIndex(t=>t.id==b);return(ia<0?999:ia)-(ib<0?999:ib)});
-  let tb="";
-  ids.forEach(id=>{const t=T[id];let first=true,sum=0;
-    for(const vn in V){const L=t.v[vn];if(!L)continue;const ha=Math.round(L.reduce((q,z)=>q+z.a,0)*10);sum+=ha;
-      tb+=`<tr><td>${first?"<b>"+esc(t.n)+"</b>":""}</td><td>${esc(vn)}</td><td>${rng(L.map(z=>z.n))}</td><td class="n">${f2(ha/10)}</td></tr>`;first=false}
-    tb+=`<tr class="r-t"><td colspan="3">Total · ${esc(t.n)}</td><td class="n">${f2(sum/10)}</td></tr>`;tha+=sum});
+  let s1="",tha=0;
+  ids.forEach(id=>{const{ps,W:Wk}=wkT(id),t=tasks.find(z=>z.id==id);tha+=Wk;
+    let pc="",bar="",po="";
+    if(cur&&t){const S=stT(t),p=Math.round(S.pc*100);pc=`<span>${p}% feito</span>`;bar=`<div class="r-bar"><i style="width:${p}%"></i></div>`;po=`<div class="r-f" style="margin-top:6px">Área por fazer: <b>${f2(Math.round(S.left*10)/10)} ha</b></div>`}
+    s1+=`<div class="r-card"><div class="r-ch"><b>${esc(T[id].n)}</b>${pc}</div>${bar}<div class="r-pl">${ps.map(p=>`<div class="r-p"><span>${esc(p.n)}</span><b>${f2(p.t/10)} ha</b></div>`).join("")}<div class="r-p r-pt"><span>Total</span><b>${f2(Wk/10)} ha</b></div></div>${po}</div>`});
   let nx="";
-  if(RW==0){
+  if(cur){
     const cards=[];
-    tasks.forEach(t=>{let tot=0,fin=0,left=0;const pend={};
-      for(const q of SEC){const v=val(t,q);if(!v)continue;tot+=q.a;if(v=="f")fin+=q.a;else{left+=q.a;(pend[q.v]=pend[q.v]||[]).push(q)}}
-      if(!left)return;
-      const pc=Math.round(fin/tot*100);
-      let b=`<div class="r-card"><div class="r-ch"><b>${esc(t.name)}</b><span>${pc}% feito</span></div><div class="r-bar"><i style="width:${pc}%"></i></div>`;
-      for(const vn in V){const L=pend[vn];if(L)b+=`<div class="r-f"><b>${esc(vn)}:</b> sectores ${rng(L.map(z=>z.n))} <span class="r-m">(${f2(L.reduce((q,z)=>q+z.a,0))} ha)</span></div>`}
-      b+=`<div class="r-f" style="margin-top:6px">Por fazer no total: <b>${f2(Object.values(pend).reduce((a,L)=>a+Math.round(L.reduce((q,z)=>q+z.a,0)*10),0)/10)} ha</b></div></div>`;cards.push(b)});
+    tasks.forEach(t=>{const S=stT(t);if(S.left<=0.0001)return;
+      const{ps,W:Wk}=wkT(t.id),leftT=Math.round(S.left*10),p0=Math.round(S.pc*100);
+      let head=`<span>${p0}% feito</span>`,bar=`<div class="r-bar"><i style="width:${p0}%"></i></div>`,body;
+      if(Wk>0){
+        const add=Math.min(Wk,leftT),p1=Math.round((S.fin+add/10)/S.tot*100),fim=addBiz(e,Math.ceil(leftT/(Wk/5)));
+        head=`<span>${p0}% → ${p1}%</span>`;
+        bar=`<div class="r-bar"><i style="width:${p0}%"></i><i class="r-pj" style="width:${Math.max(0,p1-p0)}%"></i></div>`;
+        body=`<div class="r-f">Ritmo da semana: <b>${ps.length} ${ps.length==1?"pessoa":"pessoas"}, ${f2(Wk/10)} ha por semana</b></div>
+<div class="r-f">Previsto na semana seguinte: <b>+${f2(add/10)} ha</b>, ficando <b>${p1}% feito</b></div>
+<div class="r-f">Conclusão prevista: <b>${WDN[fim.getDay()]}, ${dm(fim,1)}</b></div>`}
+      else body=`<div class="r-f r-m">Sem trabalho nesta tarefa esta semana, por isso não há previsão de conclusão.</div>`;
+      cards.push(`<div class="r-card"><div class="r-ch"><b>${esc(t.name)}</b>${head}</div>${bar}${body}</div>`)});
     nx=`<h2>Previsão para a semana seguinte</h2>`+(cards.join("")||`<p class="r-m">Sem tarefas por concluir.</p>`)}
   c.innerHTML=`<div class="r-top"><h1>Relatório semanal das vinhas</h1><div class="r-per">Semana de ${dm(s)} a ${dm(last,1)}</div></div>
 <div class="r-kpis"><div class="r-k"><b>${f2(tha/10)} ha</b><span>concluídos na semana</span></div><div class="r-k"><b>${tsec}</b><span>sectores concluídos</span></div><div class="r-k"><b>${ids.length}</b><span>tarefas com trabalho feito</span></div></div>
-<h2>Trabalhos realizados esta semana</h2>`+(tb?`<table><tr><th>Tarefa</th><th>Vinha</th><th>Sectores</th><th class="n">Hectares</th></tr>${tb}</table>`:`<p class="r-m">Sem trabalhos concluídos nesta semana.</p>`)+nx+
-`<div class="r-foot">A percentagem é calculada por hectares, sobre os sectores atribuídos a cada tarefa. Só conta o estado final de cada sector.</div>`;
+<h2>Trabalhos realizados esta semana</h2>`+(s1||`<p class="r-m">Sem trabalhos concluídos nesta semana.</p>`)+nx+
+`<div class="r-foot">${cur?"A percentagem é calculada por hectares, sobre os sectores atribuídos a cada tarefa. A previsão assume as mesmas pessoas e o mesmo ritmo desta semana, a trabalhar de segunda a sexta (não considera feriados nem o tempo).":"Semana anterior: mostra a área feita por pessoa. A percentagem e a previsão só existem para a semana atual."} A área por pessoa conta quem marcou cada sector como feito.</div>`;
   c.dataset.label="Relatório semanal "+dm(s)+" a "+dm(last,1)}
 function applyMode(){if(W)$("#rp").hidden=true;document.body.classList.toggle("w2",W);$("h1").textContent=W?"Tarefas":"Progresso das vinhas";$(".sub").textContent=W?"Toque num sector quando estiver feito. Toque outra vez para desfazer.":"Toque num sector para mudar o estado: vazio → pendente → feito";render();if(!W&&sb)loadHist()}
 $("#rb").onclick=()=>{if(!sb)return toast("Falta configurar o Supabase");RW=0;$("#rp").hidden=false;buildReport()};
