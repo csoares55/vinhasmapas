@@ -402,7 +402,7 @@ async function buildReport(){
 <h2>Trabalhos realizados esta semana</h2>`+(s1||`<p class="r-m">Sem trabalhos concluídos nesta semana.</p>`)+nx+
 `<div class="r-foot">${cur?"A percentagem é calculada por hectares, sobre os sectores atribuídos a cada tarefa. A previsão assume as mesmas pessoas e o mesmo ritmo desta semana, a trabalhar de segunda a sexta (não considera feriados nem o tempo).":"Semana anterior: mostra a área feita por pessoa. A percentagem e a previsão só existem para a semana atual."} A área por pessoa conta quem marcou cada sector como feito.</div>`;
   c.dataset.label="Relatório semanal "+P[PROP].nome+" "+dm(s)+" a "+dm(last,1)}
-function applyMode(){if(W){$("#rp").hidden=true;$("#sw").hidden=true;if(window.PROPK&&PROP!==window.PROPK)viewProp(window.PROPK)}document.body.classList.toggle("w2",W);$("h1").textContent=W?"Tarefas":"Progresso das vinhas";$(".sub").textContent=W?"Toque num sector quando estiver feito. Toque outra vez para desfazer.":"Toque num sector para mudar o estado: vazio → pendente → feito";updateWho();render();if(!W&&sb)loadHist()}
+function applyMode(){if(W){$("#rp").hidden=true;$("#sw").hidden=true}document.body.classList.toggle("w2",W);$("h1").textContent=W?"Tarefas":"Progresso das vinhas";$(".sub").textContent=W?"Toque num sector quando estiver feito. Toque outra vez para desfazer.":"Toque num sector para mudar o estado: vazio → pendente → feito";updateWho();render();if(!W&&sb)loadHist()}
 $("#rb").onclick=()=>{if(!sb)return toast("Falta configurar o Supabase");if(!window.PROPK)return toast("Escolha primeiro a propriedade");RW=0;$("#rp").hidden=false;buildReport()};
 $("#rprev").onclick=()=>{RW--;buildReport()};
 $("#rnext").onclick=()=>{if(RW<0){RW++;buildReport()}};
@@ -416,8 +416,8 @@ function updateWho(){const w=$("#who"),c=!W&&!!window.PROPK;w.textContent=(windo
 function viewProp(k){setProp(k);tasks=[];cells={};hist=[];MT=null;MV=null;updateWho();render();load();if(!W)loadHist()}
 window.__enter=function(){viewProp(window.PROPK)};
 function openSw(){const o=PROP==="vidigueira"?"saomiguel":"vidigueira";$("#swc").textContent=P[PROP].nome;$("#swb").textContent="Mudar para "+P[o].nome;$("#swb").dataset.to=o;
-  $("#swn").textContent="Só vale enquanto estiver na vista de gestão. Ao sair, este telemóvel volta à sua propriedade ("+P[window.PROPK].nome+").";$("#sw").hidden=false}
-$("#swb").onclick=()=>{viewProp($("#swb").dataset.to);$("#sw").hidden=true};
+  $("#swn").textContent="Fica guardado neste telemóvel: da próxima vez, a app abre na última propriedade em que esteve.";$("#sw").hidden=false}
+$("#swb").onclick=()=>{const k=$("#swb").dataset.to;window.PROPK=k;try{localStorage.setItem("vinha-prop",k)}catch(e){}viewProp(k);$("#sw").hidden=true};
 $("#swx").onclick=()=>{$("#sw").hidden=true};
 $("#sw").onclick=e=>{if(e.target.id=="sw")e.target.hidden=true};
 $("#who").onclick=()=>{if(!W&&window.PROPK)openSw()};
